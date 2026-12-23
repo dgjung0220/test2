@@ -41,3 +41,48 @@
 | 분류 | 파일:줄 | 문제 | 고칠 방법 |
 |---|---|---|---|
 | 참고 | `catalog/tests/test_1_features.py:174` | `member_price`는 문제 1의 목록 회원가 칸도 쓰는데, 이번 검사에는 그 테스트(R9)가 없습니다. 코드상 골드 계산식은 그대로라 깨질 것으로 보이지는 않습니다(추측). | 마무리할 때 CLAUDE.md 「공통 규칙」대로 `.venv/bin/python harness/check.py all`을 돌려 확인합니다. |
+
+---
+
+# 두 번째 리뷰 (`code-review` 절차, `baseline-2...fixed-2`)
+
+**결론:** `baseline-2...fixed-2` 리뷰에서 필수 수정은 없습니다. 참고 사항은 Standards 2건, Spec 0건입니다.
+
+범위는 커밋 1개(`8df9f07 문제 2 수정`)입니다. 앱 코드 변경은 `catalog/shop_views.py`, `catalog/templatetags/member.py`, `templates/partials/header_extra.html` 세 파일뿐입니다. 아래 줄 번호는 `fixed-2` 기준입니다.
+
+## Standards
+
+**필수 수정: 없음**
+
+- 바뀐 앱 파일은 검증 기준의 「수정 파일」 세 개와 일치합니다.
+- `baseline-2..fixed-2`에서 `catalog/tests`, `reservations/tests`, `harness`, `bakery`, `docs`는 바뀌지 않았습니다.
+- 테스트 값에 맞춘 분기나 상수는 없습니다.
+
+| 분류 | 파일:줄 | 문제 | 고칠 방법 |
+|---|---|---|---|
+| 참고 (냄새, 판단 사항) | `catalog/shop_views.py:7`, `catalog/templatetags/member.py:14-26` | 장바구니와 주문 저장이 쓰는 가격 규칙이 `templatetags`에 있어, 뷰가 화면 표시용 모듈을 가져다 씁니다. 동작 문제는 없습니다. 검증 기준의 추천안(파일 3개)에서 이 방식을 택했습니다. | 지금은 그대로 둬도 됩니다. 가격 규칙이 늘면 `catalog/pricing.py`로 옮기고 필터는 그것을 부르게 합니다. |
+| 참고 (Primitive Obsession, 판단 사항) | `catalog/templatetags/member.py:23-25`, `catalog/shop_views.py:18`, `templates/partials/header_extra.html:11` | 등급을 문자열로 비교하는 곳이 흩어져 있고 `"basic"`과 `"gold"` 기준이 섞여 있습니다. 동작도 조금 달라졌습니다. 장바구니·주문은 전에는 `"gold"`가 아니면 정가였는데, 지금은 설정에 없는 등급이면 `KeyError`가 납니다. `set_tier`(`shop_views.py:30`)가 `basic`·`gold`만 저장하므로 정상 조작으로는 생기지 않습니다. | 등급이 늘어날 때 등급 정의를 한 곳으로 모읍니다. 지금은 고칠 필요가 없습니다. |
+
+## Spec
+
+**필수 수정: 없음**
+
+| 요구 | 판단 | 근거 |
+|---|---|---|
+| P1 일반 등급은 정가 | 충족 | `member.py:23-24` |
+| P2 10원 미만 버림, 네 화면 같은 값 | 충족 | `member.py:25-26`을 목록·상세(`shop_views.py:17`)·장바구니(`:63`)·주문(`:82`)이 함께 씁니다. |
+| P3 줄 금액과 합계 | 충족 | `shop_views.py:64-65`, `:83-86` |
+| P4, 설정 한 줄로 다섯 화면이 따라감 | 충족 | 배너 `header_extra.html:11`, 설정 읽기는 `member.py:17` 한 곳 |
+| 제약 1·2 | 충족 | `git grep`으로 `catalog/*.py`와 `templates/*.html`을 검색했습니다. 뷰·템플릿에 할인율 숫자나 버림 규칙은 없습니다. |
+| 제약 3 설정값 유지 | 충족 | `bakery/settings.py`는 바뀌지 않았고 값은 `gold: 10`입니다. |
+| 제약 4 표시 형식과 화면 구성 | 충족 | 금액은 기존 `won` 필터를 그대로 쓰고, 템플릿 변경은 배너의 숫자 부분과 `load` 태그뿐입니다. |
+
+요청에 없는 동작 추가(범위 초과)는 찾지 못했습니다. 주문 완료 화면은 저장된 금액을 보여 주므로, 할인율을 바꿔도 지난 주문 금액은 그대로입니다.
+
+## 확인한 것과 하지 않은 것
+
+- `.venv/bin/python manage.py test catalog`: 30개 모두 통과했습니다(`Ran 30 tests … OK`). `catalog`, `templates`, `bakery`, `harness`는 `fixed-2`와 HEAD 사이에 차이가 없습니다.
+- `check.py`와 `measure.py`는 돌리지 않았고, 브라우저로 화면을 직접 확인하지도 않았습니다.
+- 파일과 git 상태는 바꾸지 않았습니다. 서브에이전트와 리뷰 스킬 호출도 쓰지 않았습니다.
+
+**축별 합계:** Standards는 필수 0건, 참고 2건이며 그중 가장 눈여겨볼 것은 등급 문자열 비교와 `KeyError` 동작 변화입니다. Spec은 지적 0건입니다.

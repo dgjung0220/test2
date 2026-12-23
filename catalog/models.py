@@ -48,10 +48,22 @@ class Product(models.Model):
     def __str__(self):
         return self.name
 
+    @staticmethod
+    def list_prefetches():
+        """목록에서 행마다 쿼리가 나가지 않게, 아래 속성들이 쓸 값을 한 번씩 미리 읽는 정의."""
+        return [
+            models.Prefetch("ingredients", queryset=Ingredient.objects.order_by("name"), to_attr="sorted_ingredients"),
+            models.Prefetch("stocks", queryset=Stock.objects.filter(store__is_open=True), to_attr="open_stocks"),
+            models.Prefetch("reviews", queryset=Review.objects.filter(is_hidden=False), to_attr="visible_reviews"),
+        ]
+
     @property
     def ingredient_names(self):
         """재료 이름을 가나다순으로 최대 3개, 나머지는 '외 N개'로 줄인다. (요구사항 R3)"""
-        names = [i.name for i in self.ingredients.order_by("name")]
+        ingredients = getattr(self, "sorted_ingredients", None)
+        if ingredients is None:
+            ingredients = self.ingredients.order_by("name")
+        names = [i.name for i in ingredients]
         if len(names) <= 3:
             return ", ".join(names)
         return f"{', '.join(names[:3])} 외 {len(names) - 3}개"
@@ -59,13 +71,20 @@ class Product(models.Model):
     @property
     def stock_total(self):
         """영업 중인 매장의 재고만 더한다. 휴업 매장 재고는 팔 수 없으므로 빼야 한다. (요구사항 R4)"""
+        stocks = getattr(self, "open_stocks", None)
+        if stocks is not None:
+            return sum(stock.quantity for stock in stocks)
         total = self.stocks.filter(store__is_open=True).aggregate(total=Sum("quantity"))["total"]
         return total or 0
 
     @property
     def rating_summary(self):
         """숨김 리뷰를 뺀 평균 별점을 소수 첫째 자리까지(둘째 자리에서 반올림) 보여 준다. (요구사항 R5)"""
-        agg = self.reviews.filter(is_hidden=False).aggregate(total=Sum("rating"), count=Count("id"))
+        reviews = getattr(self, "visible_reviews", None)
+        if reviews is not None:
+            agg = {"total": sum(review.rating for review in reviews), "count": len(reviews)}
+        else:
+            agg = self.reviews.filter(is_hidden=False).aggregate(total=Sum("rating"), count=Count("id"))
         if not agg["count"]:
             return "리뷰 없음"
         average = (Decimal(agg["total"]) / Decimal(agg["count"])).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
